@@ -206,9 +206,45 @@ def _png_chunk(chunk_type: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
 
 
+def render_banner_rgba(width: int, height: int) -> bytes:
+    """Render a rectangular tile/splash PNG with the icon centered on BG_COLOR."""
+    icon_size = max(1, int(round(min(width, height) * 0.72)))
+    icon_raw = render_rgba(icon_size)
+    # Strip the leading PNG filter byte from each scanline.
+    stride = 1 + icon_size * 4
+    offset_x = (width - icon_size) // 2
+    offset_y = (height - icon_size) // 2
+    bg_r, bg_g, bg_b = BG_COLOR
+    rows = bytearray()
+    for py in range(height):
+        rows.append(0)
+        iy = py - offset_y
+        if 0 <= iy < icon_size:
+            src_row_start = iy * stride + 1
+            for px in range(width):
+                ix = px - offset_x
+                if 0 <= ix < icon_size:
+                    p = src_row_start + ix * 4
+                    sr, sg, sb, sa = icon_raw[p], icon_raw[p + 1], icon_raw[p + 2], icon_raw[p + 3]
+                    a = sa / 255.0
+                    r = int(round(sr * a + bg_r * (1.0 - a)))
+                    g = int(round(sg * a + bg_g * (1.0 - a)))
+                    b = int(round(sb * a + bg_b * (1.0 - a)))
+                    rows.extend((r, g, b, 255))
+                else:
+                    rows.extend((bg_r, bg_g, bg_b, 255))
+        else:
+            rows.extend((bg_r, bg_g, bg_b, 255) * width)
+    return bytes(rows)
+
+
 def encode_png(size: int, scanlines: bytes) -> bytes:
+    return encode_png_rect(size, size, scanlines)
+
+
+def encode_png_rect(width: int, height: int, scanlines: bytes) -> bytes:
     sig = b"\x89PNG\r\n\x1a\n"
-    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)  # 8-bit RGBA
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)  # 8-bit RGBA
     idat = zlib.compress(scanlines, level=9)
     return sig + _png_chunk(b"IHDR", ihdr) + _png_chunk(b"IDAT", idat) + _png_chunk(b"IEND", b"")
 
@@ -243,6 +279,29 @@ def main() -> int:
     ico_path = ASSETS_DIR / "icon.ico"
     ico_path.write_bytes(ico_bytes)
     print(f"Wrote {ico_path} ({len(ico_bytes)} bytes)")
+
+    msix_dir = ASSETS_DIR / "msix"
+    msix_dir.mkdir(parents=True, exist_ok=True)
+    square_assets = {
+        "StoreLogo.png": 50,
+        "Square44x44Logo.png": 44,
+        "Square150x150Logo.png": 150,
+    }
+    for filename, dim in square_assets.items():
+        data = encode_png(dim, render_rgba(dim))
+        out_path = msix_dir / filename
+        out_path.write_bytes(data)
+        print(f"Wrote {out_path} ({len(data)} bytes)")
+
+    rect_assets = {
+        "Wide310x150Logo.png": (310, 150),
+        "SplashScreen.png": (620, 300),
+    }
+    for filename, (width, height) in rect_assets.items():
+        data = encode_png_rect(width, height, render_banner_rgba(width, height))
+        out_path = msix_dir / filename
+        out_path.write_bytes(data)
+        print(f"Wrote {out_path} ({len(data)} bytes)")
     return 0
 
 

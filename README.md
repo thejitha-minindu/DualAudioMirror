@@ -126,6 +126,7 @@ Background device scanning pauses automatically while audio is active so spawnin
 | `test.bat` | **Normal** (non-admin) or double-click | Runs the unit test suite (`unittest`) and source API checks (`scripts\check_source.py`) |
 | `build_windows.bat` | **Normal** (non-admin) | Optional: builds a standalone Windows x64 folder + ZIP using PyInstaller in `.venv-build` |
 | `build_installer.bat` | **Normal** (non-admin) | Optional: builds `dist\DualAudioMirror-Setup-win-x64.exe` using Inno Setup 6 (per-user install, shortcuts, uninstaller) |
+| `build_msix.bat` | **Normal** (non-admin) | Optional: builds `dist\DualAudioMirror-win-x64.msix` for Microsoft Store submission using `MakeAppx.exe` |
 
 *(Only installing a third-party virtual audio driver like VB-CABLE requires **Administrator**.)*
 
@@ -154,8 +155,23 @@ The build script runs static PE/bundle checks and a `--probe-devices` smoke test
    *(Pass `--skip-app-build` if `dist\DualAudioMirror\DualAudioMirror.exe` is already built.)*
 3. Output: `dist\DualAudioMirror-Setup-win-x64.exe` (per-user install by default, no Admin required, Start Menu & optional Desktop shortcuts, clean Windows Uninstaller).
 
+### Microsoft Store (MSIX) Packaging
+Publishing through the **Microsoft Store** is the fastest free way to get **Windows 11 Smart App Control & SmartScreen approval** (Microsoft signs the MSIX package automatically during certification—no separate code-signing certificate needed).
+
+1. Create an individual developer account on [Microsoft Partner Center](https://partner.microsoft.com/) and reserve your app name (`Dual Audio Mirror`).
+2. Under **Product management → Product identity**, copy the three exact values into GitHub **Settings → Secrets and variables → Actions → Variables**:
+   - `MSIX_IDENTITY_NAME` (Package/Identity/Name)
+   - `MSIX_PUBLISHER` (Package/Identity/Publisher, e.g. `CN=XXXXXXXX-XXXX-...`)
+   - `MSIX_PUBLISHER_DISPLAY_NAME` (Package/Properties/PublisherDisplayName)
+3. Build locally (requires Windows 10/11 SDK `MakeAppx.exe`) or push a `v*` tag to let GitHub Actions build `dist\DualAudioMirror-win-x64.msix`:
+   ```bat
+   .\build_msix.bat
+   ```
+   *(Pass `--skip-app-build` if `dist\DualAudioMirror\DualAudioMirror.exe` is already built, or `--stage-only` to validate staging without `MakeAppx.exe`.)*
+4. Upload **`DualAudioMirror-win-x64.msix`** directly to Partner Center—**do not self-sign it**, as Microsoft strips existing signatures and signs the package during Store certification.
+
 ### Automated GitHub Releases
-Pushing a version tag triggers `.github/workflows/release.yml` on `windows-latest` to run tests, build the portable ZIP, source install ZIP, Inno Setup installer, and `SHA256SUMS.txt`, and attach them to a GitHub Release:
+Pushing a version tag triggers `.github/workflows/release.yml` on `windows-latest` to run tests, build the portable ZIP, source install ZIP, Inno Setup installer, Microsoft Store MSIX package, and `SHA256SUMS.txt`, and attach them to a GitHub Release:
 
 ```bat
 git tag v0.1.0
@@ -200,7 +216,9 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream credits and li
 
 ## Code Signing (SignPath Foundation)
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for full details on publisher identity, signed vs. unsigned files, build provenance, and team roles.
+> **Current status:** Direct GitHub `.exe` releases (`DualAudioMirror.exe` and `DualAudioMirror-Setup-win-x64.exe`) are currently **unsigned**—SignPath Foundation requires broader public visibility before approving free OSS certificates. The SignPath CI workflow is pre-configured for future re-application. For a signed Windows install trusted by Smart App Control today, use the **Microsoft Store (MSIX)** package above (signed by Microsoft during Store certification).
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (once approved). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for full details on publisher identity, signed vs. unsigned files, build provenance, and team roles.
 
 ### Verifying a Signed Release
 ```powershell

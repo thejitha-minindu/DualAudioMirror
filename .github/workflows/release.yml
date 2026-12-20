@@ -168,12 +168,22 @@ jobs:
               exit 1
           }
 
+      # Stage 3: Build unsigned Microsoft Store MSIX submission package
+      - name: Build Microsoft Store MSIX package
+        shell: cmd
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: build_msix.bat --skip-app-build
+
       - name: Generate SHA-256 checksums
         shell: pwsh
         run: |
           $files = @(
               "dist\DualAudioMirror-Setup-win-x64.exe",
               "dist\DualAudioMirror-win-x64.zip",
+              "dist\DualAudioMirror-win-x64.msix",
               "dist\DualAudioMirror-source-install.zip"
           )
           $lines = foreach ($file in $files) {
@@ -199,7 +209,7 @@ jobs:
           '@
           } else {
               $sigNote = @'
-          > **SmartScreen / Smart App Control note:** This release is **unsigned** (awaiting SignPath Foundation approval). Windows SmartScreen may warn, and PCs with **Smart App Control** enabled may block unsigned executables. Do **not** disable Smart App Control—use `DualAudioMirror-source-install.zip` (`setup.bat` + `run.bat`) instead, which works reliably on every Windows 10/11 PC.
+          > **SmartScreen / Smart App Control note:** The direct `.exe` installer and portable `.exe` in this release are currently **unsigned** (SignPath Foundation requires more public visibility before approving free OSS signing). Windows SmartScreen may warn, and PCs with **Smart App Control** enabled may block unsigned executables. Do **not** disable Smart App Control—install via **Microsoft Store** once published (signed by Microsoft) or use `DualAudioMirror-source-install.zip` (`setup.bat` + `run.bat`).
           '@
           }
           $notes = @"
@@ -207,6 +217,7 @@ jobs:
 
           ### Downloads
           - **``DualAudioMirror-Setup-win-x64.exe``** — Windows x64 per-user installer (Start Menu & Desktop shortcuts, clean uninstaller, no Python required).
+          - **``DualAudioMirror-win-x64.msix``** — Unsigned MSIX package for **Microsoft Store** submission (Microsoft signs it during Store certification for Smart App Control & SmartScreen approval).
           - **``DualAudioMirror-win-x64.zip``** — Portable Windows x64 folder (extract and run ``DualAudioMirror.exe``).
           - **``DualAudioMirror-source-install.zip``** — Source package with ``setup.bat``, ``run.bat``, and ``HOW_TO_INSTALL.txt``.
           - **``SHA256SUMS.txt``** — SHA-256 checksums for all release assets.
@@ -221,6 +232,7 @@ jobs:
           name: dual-audio-mirror-windows-x64
           path: |
             dist/DualAudioMirror-Setup-win-x64.exe
+            dist/DualAudioMirror-win-x64.msix
             dist/DualAudioMirror-win-x64.zip
             dist/DualAudioMirror-source-install.zip
             dist/SHA256SUMS.txt
@@ -233,6 +245,7 @@ jobs:
           body_path: dist/RELEASE_NOTES.md
           files: |
             dist/DualAudioMirror-Setup-win-x64.exe
+            dist/DualAudioMirror-win-x64.msix
             dist/DualAudioMirror-win-x64.zip
             dist/DualAudioMirror-source-install.zip
             dist/SHA256SUMS.txt

@@ -1,6 +1,8 @@
 # Code Signing Policy
 
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+> **Current status:** Direct GitHub `.exe` releases are currently **unsigned**. SignPath Foundation signing is pre-configured in `.github/workflows/release.yml` for future re-application once the project establishes broader public visibility. **Microsoft Store (MSIX)** packages are signed directly by Microsoft during Store certification.
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) (when approved).
 
 ## Publisher Identity
 
