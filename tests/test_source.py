@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import importlib.util
+import sys
+import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +75,31 @@ class SourceProjectTests(unittest.TestCase):
         policy = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8")
         self.assertIn("SignPath Foundation", policy)
         self.assertIn("SignPath.io", policy)
+
+    def test_verify_bundle_handles_pe_without_import_table(self):
+        class FakePE:
+            def __init__(self, _path, fast_load=False):
+                self.PE_TYPE = 0x20B
+                self.FILE_HEADER = types.SimpleNamespace(Machine=0x8664)
+                self.closed = False
+
+            def close(self):
+                self.closed = True
+
+        fake_pefile = types.ModuleType("pefile")
+        fake_pefile.PE = FakePE
+        fake_pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS = 0x20B
+        fake_pefile.PEFormatError = ValueError
+
+        spec = importlib.util.spec_from_file_location(
+            "verify_bundle_test", ROOT / "scripts/verify_bundle.py"
+        )
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(sys.modules, {"pefile": fake_pefile}):
+            spec.loader.exec_module(module)
+            imports, arch = module._imports(ROOT / "README.md")
+        self.assertEqual(imports, [])
+        self.assertEqual(arch, "x64")
 
     def test_no_sounddevice_backend_or_unsupported_argument(self):
         for path in (ROOT / "dual_audio_mirror").rglob("*.py"):

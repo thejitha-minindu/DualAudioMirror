@@ -66,9 +66,13 @@ def _pe_files(bundle: Path) -> List[Path]:
 def _imports(path: Path) -> Tuple[List[str], str]:
     try:
         pe = pefile.PE(str(path), fast_load=False)
-        names = [entry.dll.decode("ascii", errors="replace") for entry in pe.DIRECTORY_ENTRY_IMPORT or []]
-        is_x64 = pe.PE_TYPE == pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS and pe.FILE_HEADER.Machine == 0x8664
-        return names, "x64" if is_x64 else "not-x64"
+        try:
+            entries = getattr(pe, "DIRECTORY_ENTRY_IMPORT", None) or []
+            names = [entry.dll.decode("ascii", errors="replace") for entry in entries]
+            is_x64 = pe.PE_TYPE == pefile.OPTIONAL_HEADER_MAGIC_PE_PLUS and pe.FILE_HEADER.Machine == 0x8664
+            return names, "x64" if is_x64 else "not-x64"
+        finally:
+            pe.close()
     except (OSError, pefile.PEFormatError) as exc:
         return [], f"PE parse error: {exc}"
 
