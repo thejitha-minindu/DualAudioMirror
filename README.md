@@ -125,6 +125,7 @@ Background device scanning pauses automatically while audio is active so spawnin
 | `run.bat` | **Normal** (non-admin) or double-click | Launches Dual Audio Mirror (prefers `.venv`, falls back to `.venv-build`) |
 | `test.bat` | **Normal** (non-admin) or double-click | Runs the unit test suite (`unittest`) and source API checks (`scripts\check_source.py`) |
 | `build_windows.bat` | **Normal** (non-admin) | Optional: builds a standalone Windows x64 folder + ZIP using PyInstaller in `.venv-build` |
+| `build_installer.bat` | **Normal** (non-admin) | Optional: builds `dist\DualAudioMirror-Setup-win-x64.exe` using Inno Setup 6 (per-user install, shortcuts, uninstaller) |
 
 *(Only installing a third-party virtual audio driver like VB-CABLE requires **Administrator**.)*
 
@@ -143,6 +144,23 @@ Outputs:
 - `dist\DualAudioMirror-win-x64.zip`
 
 The build script runs static PE/bundle checks and a `--probe-devices` smoke test on the frozen executable before creating the ZIP.
+
+### Building a Windows Installer (`DualAudioMirror-Setup-win-x64.exe`)
+1. Install **Inno Setup 6**: `winget install JRSoftware.InnoSetup` (or from [jrsoftware.org/isdl.php](https://jrsoftware.org/isdl.php)).
+2. Run in a **normal (non-admin)** terminal:
+   ```bat
+   .\build_installer.bat
+   ```
+   *(Pass `--skip-app-build` if `dist\DualAudioMirror\DualAudioMirror.exe` is already built.)*
+3. Output: `dist\DualAudioMirror-Setup-win-x64.exe` (per-user install by default, no Admin required, Start Menu & optional Desktop shortcuts, clean Windows Uninstaller).
+
+### Automated GitHub Releases
+Pushing a version tag triggers `.github/workflows/release.yml` on `windows-latest` to run tests, build the portable ZIP, source install ZIP, Inno Setup installer, and `SHA256SUMS.txt`, and attach them to a GitHub Release:
+
+```bat
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 > **SmartScreen / Smart App Control warning:** Locally built `.exe` files are **unsigned**. Windows SmartScreen may show an unrecognized app warning (*More info → Run anyway*), and PCs with **Smart App Control** enabled may block unsigned `.exe` files completely. **Do not disable Smart App Control**—use the recommended `setup.bat` + `run.bat` source setup instead, or sign the `.exe` with a trusted code-signing certificate.
 

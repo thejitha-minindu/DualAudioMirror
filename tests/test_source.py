@@ -11,6 +11,10 @@ class SourceProjectTests(unittest.TestCase):
     def test_required_build_and_hook_files_exist(self):
         for relative in (
             "build_windows.bat",
+            "build_installer.bat",
+            "installer/DualAudioMirror.iss",
+            ".github/workflows/ci.yml",
+            ".github/workflows/release.yml",
             "setup.bat",
             "run.bat",
             "test.bat",
@@ -31,6 +35,28 @@ class SourceProjectTests(unittest.TestCase):
         png_header = (ROOT / "assets/icon.png").read_bytes()[:8]
         self.assertEqual(ico_header, b"\x00\x00\x01\x00")
         self.assertEqual(png_header, b"\x89PNG\r\n\x1a\n")
+
+    def test_installer_and_workflows_contain_expected_directives(self):
+        iss = (ROOT / "installer/DualAudioMirror.iss").read_text(encoding="utf-8")
+        for directive in (
+            "PrivilegesRequired=lowest",
+            "x64compatible",
+            "DualAudioMirror.exe",
+            r"assets\icon.ico",
+        ):
+            self.assertIn(directive, iss)
+
+        ci = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\t", ci)
+        self.assertIn("windows-latest", ci)
+        self.assertIn("unittest discover", ci)
+
+        release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertNotIn("\t", release)
+        self.assertIn("windows-latest", release)
+        self.assertIn("build_installer.bat --skip-app-build", release)
+        self.assertIn("softprops/action-gh-release@v2", release)
+        self.assertIn("SHA256SUMS.txt", release)
 
     def test_no_sounddevice_backend_or_unsupported_argument(self):
         for path in (ROOT / "dual_audio_mirror").rglob("*.py"):

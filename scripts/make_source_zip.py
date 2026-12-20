@@ -129,6 +129,8 @@ def main() -> int:
         "DualAudioMirror/DualAudioMirror.py",
         "DualAudioMirror/requirements.txt",
         "DualAudioMirror/build_windows.bat",
+        "DualAudioMirror/build_installer.bat",
+        "DualAudioMirror/installer/DualAudioMirror.iss",
         "DualAudioMirror/setup.bat",
         "DualAudioMirror/run.bat",
         "DualAudioMirror/test.bat",
