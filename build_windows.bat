@@ -45,7 +45,7 @@ if errorlevel 1 goto :error
 
 if not exist build mkdir build
 set "PROJECT_ROOT=%CD%"
-"%VENV_PYTHON%" -m PyInstaller --noconfirm --clean --onedir --windowed --name DualAudioMirror --distpath "%PROJECT_ROOT%\dist" --workpath "%PROJECT_ROOT%\build\pyinstaller" --specpath "%PROJECT_ROOT%\build" --paths "%PROJECT_ROOT%" --collect-submodules dual_audio_mirror --additional-hooks-dir "%PROJECT_ROOT%\pyinstaller_hooks" --add-data "%PROJECT_ROOT%\README.md;." --add-data "%PROJECT_ROOT%\THIRD_PARTY_NOTICES.md;." "%PROJECT_ROOT%\DualAudioMirror.py"
+"%VENV_PYTHON%" -m PyInstaller --noconfirm --clean --onedir --windowed --name DualAudioMirror --icon "%PROJECT_ROOT%\assets\icon.ico" --distpath "%PROJECT_ROOT%\dist" --workpath "%PROJECT_ROOT%\build\pyinstaller" --specpath "%PROJECT_ROOT%\build" --paths "%PROJECT_ROOT%" --collect-submodules dual_audio_mirror --additional-hooks-dir "%PROJECT_ROOT%\pyinstaller_hooks" --add-data "%PROJECT_ROOT%\assets;assets" --add-data "%PROJECT_ROOT%\README.md;." --add-data "%PROJECT_ROOT%\THIRD_PARTY_NOTICES.md;." "%PROJECT_ROOT%\DualAudioMirror.py"
 if errorlevel 1 goto :error
 
 "%VENV_PYTHON%" scripts\verify_bundle.py --bundle dist\DualAudioMirror

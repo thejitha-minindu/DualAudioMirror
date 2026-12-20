@@ -64,8 +64,15 @@ echo Verifying PyAudioWPatch and Tkinter ...
 if errorlevel 1 goto :error
 
 echo.
+echo Creating Start Menu and Desktop shortcuts ...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\create_shortcuts.ps1"
+if errorlevel 1 (
+    echo [WARNING] Could not create shortcuts automatically. You can still launch with run.bat.
+)
+
+echo.
 echo Setup complete!
-echo Launch Dual Audio Mirror anytime with: run.bat
+echo Launch Dual Audio Mirror from Start Menu, Desktop, or with: run.bat
 call :maybe_pause
 exit /b 0
 

@@ -7,6 +7,8 @@ Dual Audio Mirror is a lightweight Windows 10/11 (64-bit) desktop app that captu
 - **Adaptive clock-drift control** and prefill hysteresis to prevent long-term buffering/stuttering
 - **Live buffer telemetry** (`Buffer`, `Drift`, `Underruns`, `Drops`) while running
 - **Test tone** button for each output (440 Hz / 660 Hz)
+- **Saved settings** (devices, volume, mute, Sync delay) stored automatically in `%LOCALAPPDATA%\DualAudioMirror\settings.json`
+- **Custom app icon** and automatic **Start Menu & Desktop shortcuts** (no console window) created by `setup.bat`
 
 ```text
 Windows applications
@@ -47,7 +49,7 @@ Running from source via `setup.bat` and `run.bat` is the **most reliable method*
 Clone with Git or download/extract the ZIP anywhere you like:
 
 ```bat
-git clone <your-repo-url>
+git clone https://github.com/thejitha-minindu/DualAudioMirror.git
 cd DualAudioMirror
 ```
 
@@ -58,10 +60,10 @@ Double-click `setup.bat` or run it in a **normal (non-admin)** Command Prompt / 
 .\setup.bat
 ```
 
-This creates `.venv`, upgrades `pip`, installs `PyAudioWPatch==0.2.12.9` (binary wheel only), and verifies `_portaudiowpatch` and `tkinter`.
+This creates `.venv`, upgrades `pip`, installs `PyAudioWPatch==0.2.12.9` (binary wheel only), verifies `_portaudiowpatch` and `tkinter`, and creates **Start Menu** and **Desktop** shortcuts pointing to `pythonw.exe` (no console window).
 
-### Step 4 — Launch with `run.bat` (**Normal, non-admin** terminal or double-click)
-Double-click `run.bat` or run it in a **normal (non-admin)** terminal:
+### Step 4 — Launch Dual Audio Mirror (**Normal, non-admin**)
+Open **Dual Audio Mirror** from your **Start Menu** or **Desktop** shortcut (no `.bat` file needed after setup), or launch from a terminal with:
 
 ```bat
 .\run.bat
@@ -119,7 +121,7 @@ Background device scanning pauses automatically while audio is active so spawnin
 
 | Script | Terminal Mode | Purpose |
 | :--- | :--- | :--- |
-| `setup.bat` | **Normal** (non-admin) or double-click | One-time setup: verifies 64-bit Python 3.12 + Tk, creates `.venv`, installs `requirements.txt`, checks imports |
+| `setup.bat` | **Normal** (non-admin) or double-click | One-time setup: verifies 64-bit Python 3.12 + Tk, creates `.venv`, installs `requirements.txt`, checks imports, and creates Start Menu & Desktop shortcuts |
 | `run.bat` | **Normal** (non-admin) or double-click | Launches Dual Audio Mirror (prefers `.venv`, falls back to `.venv-build`) |
 | `test.bat` | **Normal** (non-admin) or double-click | Runs the unit test suite (`unittest`) and source API checks (`scripts\check_source.py`) |
 | `build_windows.bat` | **Normal** (non-admin) | Optional: builds a standalone Windows x64 folder + ZIP using PyInstaller in `.venv-build` |

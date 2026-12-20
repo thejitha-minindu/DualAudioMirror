@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import os
 import queue
+import sys
 import threading
 import tkinter as tk
 from collections import Counter
+from pathlib import Path
 from tkinter import ttk
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
 from .scanner import cancel_scans, scan_devices
 from .devices import (
@@ -18,6 +21,21 @@ from .devices import (
 )
 from .engine import AudioEngine
 from .models import DeviceCatalog, OutputDevice, RouteConfig, SourceDevice
+from .settings import (
+    AppSettings,
+    OutputSettings,
+    load_settings,
+    resolve_saved_output,
+    resolve_saved_source,
+    save_settings,
+)
+
+
+def _asset_path(name: str) -> Path:
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        return Path(base) / "assets" / name
+    return Path(__file__).resolve().parents[1] / "assets" / name
 
 
 class MirrorApp:
@@ -26,8 +44,13 @@ class MirrorApp:
         self.root.title("Dual Audio Mirror")
         self.root.geometry("840x760")
         self.root.minsize(720, 660)
+        self._icon_image: Optional[tk.PhotoImage] = None
+        self._apply_icon()
         self.engine = AudioEngine()
         self.catalog = DeviceCatalog()
+        self._settings = load_settings()
+        self._initial_catalog_loaded = False
+        self._save_job: Optional[str] = None
         self._refresh_results: queue.Queue[Tuple[Optional[DeviceCatalog], Optional[str]]] = queue.Queue()
         self._refreshing = False
         self._closing = False
@@ -44,17 +67,37 @@ class MirrorApp:
 
         self.source_var = tk.StringVar()
         self.output_vars = [tk.StringVar(), tk.StringVar()]
-        self.volume_vars = [tk.DoubleVar(value=80.0), tk.DoubleVar(value=80.0)]
-        self.volume_labels = [tk.StringVar(value="80%"), tk.StringVar(value="80%")]
-        self.delay_vars = [tk.IntVar(value=0), tk.IntVar(value=0)]
-        self.delay_labels = [tk.StringVar(value="0 ms"), tk.StringVar(value="0 ms")]
+        self.volume_vars = [
+            tk.DoubleVar(value=self._settings.outputs[0].volume),
+            tk.DoubleVar(value=self._settings.outputs[1].volume),
+        ]
+        self.volume_labels = [
+            tk.StringVar(value=f"{int(round(self._settings.outputs[0].volume))}%"),
+            tk.StringVar(value=f"{int(round(self._settings.outputs[1].volume))}%"),
+        ]
+        self.delay_vars = [
+            tk.IntVar(value=self._settings.outputs[0].delay_ms),
+            tk.IntVar(value=self._settings.outputs[1].delay_ms),
+        ]
+        self.delay_labels = [
+            tk.StringVar(value=f"{self._settings.outputs[0].delay_ms} ms"),
+            tk.StringVar(value=f"{self._settings.outputs[1].delay_ms} ms"),
+        ]
         self._delay_hint = "Tip: add ~150-250 ms delay to wired output to sync with Bluetooth."
         self.output_telemetry_vars = [
             tk.StringVar(value=self._delay_hint),
             tk.StringVar(value=self._delay_hint),
         ]
         self._telemetry_tick = 0
-        self.mute_vars = [tk.BooleanVar(value=False), tk.BooleanVar(value=False)]
+        self.mute_vars = [
+            tk.BooleanVar(value=self._settings.outputs[0].muted),
+            tk.BooleanVar(value=self._settings.outputs[1].muted),
+        ]
+        for slot in range(2):
+            saved_out = self._settings.outputs[slot]
+            self.engine.set_control(
+                slot, saved_out.volume / 100.0, saved_out.muted, float(saved_out.delay_ms)
+            )
         self.status_var = tk.StringVar(value="Loading WASAPI devices...")
         self.source_detail_var = tk.StringVar()
         self.output_detail_vars = [tk.StringVar(), tk.StringVar()]
@@ -64,6 +107,22 @@ class MirrorApp:
         self.refresh_devices()
         self._poll_job = self.root.after(100, self._poll_ui)
         self._auto_refresh_job = self.root.after(5000, self._auto_refresh)
+
+    def _apply_icon(self) -> None:
+        if os.name == "nt":
+            ico = _asset_path("icon.ico")
+            if ico.is_file():
+                try:
+                    self.root.iconbitmap(str(ico))
+                except tk.TclError:
+                    pass
+        png = _asset_path("icon.png")
+        if png.is_file():
+            try:
+                self._icon_image = tk.PhotoImage(file=str(png))
+                self.root.iconphoto(True, self._icon_image)
+            except tk.TclError:
+                self._icon_image = None
 
     def _build_ui(self) -> None:
         style = ttk.Style()
@@ -313,6 +372,10 @@ class MirrorApp:
     def _rebuild_device_views(self, preserve_missing: bool = False) -> None:
         old_source_key = self._current_source_key()
         old_output_keys = [self._current_output_key(slot) for slot in range(2)]
+        restore_saved = (
+            not self._initial_catalog_loaded
+            and bool(self.catalog.sources or self.catalog.outputs)
+        )
         self._updating = True
         try:
             self._source_map = {source.key: source for source in self.catalog.sources}
@@ -327,6 +390,14 @@ class MirrorApp:
                 selected_source = old_source_key
             elif preserve_missing and old_source_key:
                 selected_source = ""
+            elif restore_saved:
+                saved_source = resolve_saved_source(self.catalog, self._settings)
+                if saved_source is not None:
+                    selected_source = saved_source.key
+                elif default is not None:
+                    selected_source = default.key
+                else:
+                    selected_source = ""
             elif default is not None:
                 selected_source = default.key
             else:
@@ -336,6 +407,13 @@ class MirrorApp:
             selected_source_device = self._source_map.get(selected_source)
             default_first, default_second = default_outputs(self.catalog, selected_source_device)
             defaults = [default_first, default_second]
+            excluded: Set[int] = set()
+            if (
+                selected_source_device is not None
+                and selected_source_device.render_index is not None
+            ):
+                excluded.add(selected_source_device.render_index)
+            chosen_keys: List[str] = []
             for slot in range(2):
                 output_items = [output for output in self.catalog.outputs]
                 self._output_maps[slot] = {output.key: output for output in output_items}
@@ -349,15 +427,34 @@ class MirrorApp:
                     selected = old_key
                 elif preserve_missing and old_key:
                     selected = ""
+                elif restore_saved:
+                    saved_output = resolve_saved_output(
+                        self.catalog, self._settings.outputs[slot], excluded
+                    )
+                    if saved_output is not None:
+                        selected = saved_output.key
+                    elif (
+                        defaults[slot] is not None
+                        and defaults[slot].key in self._output_maps[slot]  # type: ignore[union-attr]
+                        and defaults[slot].index not in excluded  # type: ignore[union-attr]
+                    ):
+                        selected = defaults[slot].key  # type: ignore[union-attr]
+                    else:
+                        selected = ""
                 elif defaults[slot] is not None and defaults[slot].key in self._output_maps[slot]:
                     selected = defaults[slot].key  # type: ignore[union-attr]
                 else:
                     selected = ""
                 # Do not leave the same physical endpoint selected twice.
-                other_key = self._current_output_key(1 - slot) if slot == 1 else ""
+                other_key = chosen_keys[0] if slot == 1 else ""
                 if selected and selected == other_key:
                     selected = ""
+                chosen_keys.append(selected)
+                if selected and selected in self._output_maps[slot]:
+                    excluded.add(self._output_maps[slot][selected].index)
                 self.output_vars[slot].set(self._output_labels[slot].get(selected, "Select an output"))
+            if restore_saved:
+                self._initial_catalog_loaded = True
         finally:
             self._updating = False
         self._update_device_details()
@@ -400,9 +497,61 @@ class MirrorApp:
         except (ValueError, TypeError):
             return None
 
+    def _snapshot_settings(self) -> AppSettings:
+        source_key = self._current_source_key()
+        source = source_by_key(self.catalog, source_key)
+        if source is not None:
+            saved_source_key = source.key
+            saved_source_name = source.name
+        else:
+            saved_source_key = self._settings.source_key
+            saved_source_name = self._settings.source_name
+
+        outputs: List[OutputSettings] = []
+        for slot in range(2):
+            out_key = self._current_output_key(slot)
+            out_dev = output_by_key(self.catalog, out_key)
+            if out_dev is not None:
+                saved_out_key = out_dev.key
+                saved_out_name = out_dev.name
+            else:
+                saved_out_key = self._settings.outputs[slot].key
+                saved_out_name = self._settings.outputs[slot].name
+            outputs.append(
+                OutputSettings(
+                    key=saved_out_key,
+                    name=saved_out_name,
+                    volume=float(self.volume_vars[slot].get()),
+                    muted=bool(self.mute_vars[slot].get()),
+                    delay_ms=int(self.delay_vars[slot].get()),
+                )
+            )
+        return AppSettings(
+            source_key=saved_source_key,
+            source_name=saved_source_name,
+            outputs=(outputs[0], outputs[1]),
+        )
+
+    def _schedule_save_settings(self) -> None:
+        if self._closing:
+            return
+        if self._save_job is not None:
+            try:
+                self.root.after_cancel(self._save_job)
+            except tk.TclError:
+                pass
+        self._save_job = self.root.after(500, self._save_settings_now)
+
+    def _save_settings_now(self) -> None:
+        self._save_job = None
+        settings = self._snapshot_settings()
+        self._settings = settings
+        save_settings(settings)
+
     def _selection_changed(self, _event: object = None) -> None:
         if not self._updating:
             self._update_device_details()
+            self._schedule_save_settings()
 
     def _start_or_stop(self) -> None:
         if self.engine.is_active():
@@ -432,6 +581,7 @@ class MirrorApp:
             return
         self.volume_labels[slot].set(f"{int(round(volume))}%")
         self.engine.set_control(slot, volume / 100.0, self.mute_vars[slot].get())
+        self._schedule_save_settings()
 
     def _delay_changed(self, slot: int, value: object) -> None:
         if self._updating:
@@ -443,6 +593,7 @@ class MirrorApp:
         delay_ms = max(0, min(500, delay_ms))
         self.delay_labels[slot].set(f"{delay_ms} ms")
         self.engine.set_delay_ms(slot, float(delay_ms))
+        self._schedule_save_settings()
 
     def _nudge_delay(self, slot: int, delta: int) -> None:
         current = int(self.delay_vars[slot].get())
@@ -450,6 +601,7 @@ class MirrorApp:
         self.delay_vars[slot].set(updated)
         self.delay_labels[slot].set(f"{updated} ms")
         self.engine.set_delay_ms(slot, float(updated))
+        self._schedule_save_settings()
 
     def _mute_changed(self, slot: int) -> None:
         if self._updating:
@@ -457,6 +609,7 @@ class MirrorApp:
         self.engine.set_control(
             slot, self.volume_vars[slot].get() / 100.0, self.mute_vars[slot].get()
         )
+        self._schedule_save_settings()
 
     def _test_tone(self, slot: int) -> None:
         self.engine.test_tone(slot)
@@ -496,12 +649,13 @@ class MirrorApp:
             return
         self._closing = True
         cancel_scans()
-        for job in (self._poll_job, self._auto_refresh_job):
+        for job in (self._poll_job, self._auto_refresh_job, self._save_job):
             if job is not None:
                 try:
                     self.root.after_cancel(job)
                 except tk.TclError:
                     pass
+        self._save_settings_now()
         if not self.engine.close():
             self._closing = False
             self.status_var.set(

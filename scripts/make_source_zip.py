@@ -58,11 +58,13 @@ RECOMMENDED METHOD (works on every Windows PC, even with Smart App Control)
    Double-click setup.bat  (or run in a normal Command Prompt):
        cd /d "C:\\path\\to\\DualAudioMirror"
        setup.bat
+   This also creates Start Menu and Desktop shortcuts (no console window).
 
 4. Run the app (NO Administrator needed):
-   Double-click run.bat  (or run in a normal Command Prompt):
+   Open "Dual Audio Mirror" from Start Menu or Desktop, or run:
        cd /d "C:\\path\\to\\DualAudioMirror"
        run.bat
+   Your selected devices, volume, mute, and Sync delay are saved automatically.
 
 AUDIO SOURCE SETUP
 ------------------
@@ -130,6 +132,9 @@ def main() -> int:
         "DualAudioMirror/setup.bat",
         "DualAudioMirror/run.bat",
         "DualAudioMirror/test.bat",
+        "DualAudioMirror/assets/icon.ico",
+        "DualAudioMirror/assets/icon.png",
+        "DualAudioMirror/scripts/create_shortcuts.ps1",
     }
     if args.quickstart:
         required.add("DualAudioMirror/HOW_TO_INSTALL.txt")

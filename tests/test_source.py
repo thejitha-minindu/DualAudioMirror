@@ -11,6 +11,12 @@ class SourceProjectTests(unittest.TestCase):
     def test_required_build_and_hook_files_exist(self):
         for relative in (
             "build_windows.bat",
+            "setup.bat",
+            "run.bat",
+            "test.bat",
+            "assets/icon.ico",
+            "assets/icon.png",
+            "scripts/create_shortcuts.ps1",
             "requirements.txt",
             "requirements-build.txt",
             "pyinstaller_hooks/hook-pyaudiowpatch.py",
@@ -19,6 +25,12 @@ class SourceProjectTests(unittest.TestCase):
             "scripts/make_source_zip.py",
         ):
             self.assertTrue((ROOT / relative).is_file(), relative)
+
+    def test_icon_assets_have_valid_headers(self):
+        ico_header = (ROOT / "assets/icon.ico").read_bytes()[:4]
+        png_header = (ROOT / "assets/icon.png").read_bytes()[:8]
+        self.assertEqual(ico_header, b"\x00\x00\x01\x00")
+        self.assertEqual(png_header, b"\x89PNG\r\n\x1a\n")
 
     def test_no_sounddevice_backend_or_unsupported_argument(self):
         for path in (ROOT / "dual_audio_mirror").rglob("*.py"):
