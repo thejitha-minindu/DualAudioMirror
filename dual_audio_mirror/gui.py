@@ -24,6 +24,7 @@ from .models import DeviceCatalog, OutputDevice, RouteConfig, SourceDevice
 from .settings import (
     AppSettings,
     OutputSettings,
+    append_error_log,
     load_settings,
     resolve_saved_output,
     resolve_saved_source,
@@ -51,6 +52,7 @@ class MirrorApp:
         self._settings = load_settings()
         self._initial_catalog_loaded = False
         self._save_job: Optional[str] = None
+        self._sticky_error: Optional[str] = None
         self._refresh_results: queue.Queue[Tuple[Optional[DeviceCatalog], Optional[str]]] = queue.Queue()
         self._refreshing = False
         self._closing = False
@@ -620,7 +622,10 @@ class MirrorApp:
     def _handle_engine_event(self, event: Tuple[str, object]) -> None:
         kind, payload = event
         if kind == "error":
-            self.status_var.set(f"Audio error: {payload}")
+            text = f"Audio error: {payload}"
+            self._sticky_error = text
+            self.status_var.set(text)
+            append_error_log(str(payload))
             return
         if kind != "state":
             return
@@ -636,13 +641,18 @@ class MirrorApp:
             combo.configure(state="disabled" if active else "readonly")
         for button in self.test_buttons:
             button.configure(state="normal" if state == "running" else "disabled")
+        if state == "starting":
+            self._sticky_error = None
         if state == "stopped":
             for slot in range(2):
                 self.output_telemetry_vars[slot].set(self._delay_hint)
         if message:
             self.status_var.set(message)
         elif state == "stopped":
-            self.status_var.set("Stopped. Select devices and press Start when ready.")
+            if self._sticky_error:
+                self.status_var.set(self._sticky_error)
+            else:
+                self.status_var.set("Stopped. Select devices and press Start when ready.")
 
     def on_close(self) -> None:
         if self._closing:

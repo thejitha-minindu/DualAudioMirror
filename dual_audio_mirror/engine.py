@@ -390,19 +390,36 @@ class StreamWorker:
     def start(self) -> None:
         self.thread.start()
 
-    def _open_stream(self, session: BackendSession) -> Any:
+    def _open_stream(self, session: BackendSession, frames_per_buffer: int = 1024) -> Any:
         raise NotImplementedError
 
     def _run(self) -> None:
         try:
             self.session = self.backend_factory()
-            self.stream = self._open_stream(self.session)
+            active_buffer = 1024
+            try:
+                self.stream = self._open_stream(self.session, frames_per_buffer=active_buffer)
+            except OSError:
+                active_buffer = 0
+                self.stream = self._open_stream(self.session, frames_per_buffer=active_buffer)
             self.opened.set()
             if not self.start_gate.wait(timeout=10.0):
                 raise TimeoutError("Timed out waiting for the other audio streams to open")
             if self.stop_event.is_set():
                 return
-            self.session.start_stream(self.stream)
+            try:
+                self.session.start_stream(self.stream)
+            except OSError:
+                if active_buffer == 0 or self.stop_event.is_set():
+                    raise
+                try:
+                    self.session.close_stream(self.stream)
+                except Exception:
+                    pass
+                self.stream = None
+                active_buffer = 0
+                self.stream = self._open_stream(self.session, frames_per_buffer=active_buffer)
+                self.session.start_stream(self.stream)
             self.started = True
             self.ready.set()
             self._run_loop()
@@ -474,7 +491,7 @@ class CaptureWorker(StreamWorker):
         self.overflow_events = 0
         self.processing_errors = 0
 
-    def _open_stream(self, session: BackendSession) -> Any:
+    def _open_stream(self, session: BackendSession, frames_per_buffer: int = 1024) -> Any:
         self.module = session.module
         # Callback status flags and stream error codes are different APIs.
         # PyAudioWPatch exports paInputOverflow for the former.
@@ -488,7 +505,7 @@ class CaptureWorker(StreamWorker):
             format=self.module.paInt16,
             channels=self.source.channels,
             rate=self.source.sample_rate,
-            frames_per_buffer=1024,
+            frames_per_buffer=frames_per_buffer,
             input=True,
             input_device_index=self.source.loopback_index,
             stream_callback=self._capture_callback,
@@ -598,14 +615,14 @@ class OutputWorker(StreamWorker):
             poll_interval=0.2,
         )
 
-    def _open_stream(self, session: BackendSession) -> Any:
+    def _open_stream(self, session: BackendSession, frames_per_buffer: int = 1024) -> Any:
         self.channel.bind_backend(session.module)
         output = self.channel.output
         stream = session.open(
             format=session.module.paInt16,
             channels=output.channels,
             rate=output.sample_rate,
-            frames_per_buffer=1024,
+            frames_per_buffer=frames_per_buffer,
             output=True,
             output_device_index=output.index,
             stream_callback=self.channel.callback,

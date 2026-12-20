@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Set, Tuple
 
@@ -177,3 +178,22 @@ def resolve_saved_output(
         if len(matches) == 1:
             return matches[0]
     return None
+
+
+def append_error_log(message: str, path: Optional[Path] = None) -> None:
+    """Append a timestamped error entry to last_error.log for troubleshooting."""
+    target = path if path is not None else (default_settings_path().parent / "last_error.log")
+    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    line = f"[{timestamp}] {message.strip()}\n"
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        # Keep the log file compact if it ever grows large.
+        if target.is_file() and target.stat().st_size > 262_144:
+            existing = target.read_text(encoding="utf-8", errors="replace").splitlines()
+            trimmed = "\n".join(existing[-200:]) + "\n"
+            target.write_text(trimmed + line, encoding="utf-8")
+        else:
+            with target.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+    except OSError:
+        pass

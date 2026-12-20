@@ -376,6 +376,38 @@ class EngineTests(unittest.TestCase):
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         self.assertLess(elapsed_ms, 50.0, f"1s dual-output processing took {elapsed_ms:.2f} ms")
 
+    def test_start_stream_host_error_retries_with_native_buffer_size(self):
+        attempts = []
+
+        class HostErrorStream(FakeStream):
+            def __init__(self, owner, frames_per_buffer):
+                super().__init__(owner)
+                self.frames_per_buffer = frames_per_buffer
+
+            def start_stream(self):
+                attempts.append(self.frames_per_buffer)
+                if self.frames_per_buffer != 0:
+                    raise OSError(-9999, "Unanticipated host error")
+                self.active = True
+
+        class FallbackSession(FakeSession):
+            def open(self, **kwargs):
+                stream = HostErrorStream(self, kwargs.get("frames_per_buffer"))
+                self.streams.append(stream)
+                return stream
+
+        registry = {"lock": threading.Lock(), "sessions": []}
+        engine = AudioEngine(backend_factory=lambda: FallbackSession(registry))
+        try:
+            engine.start(self.make_route())
+            self.assertTrue(self.wait_for_state(engine, "running"), engine.state)
+            self.assertIn(1024, attempts)
+            self.assertIn(0, attempts)
+        finally:
+            engine.stop()
+            self.wait_for_state(engine, "stopped")
+            engine.close()
+
 
 if __name__ == "__main__":
     unittest.main()

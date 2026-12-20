@@ -9,6 +9,7 @@ from dual_audio_mirror.models import DeviceCatalog, OutputDevice, SourceDevice
 from dual_audio_mirror.settings import (
     AppSettings,
     OutputSettings,
+    append_error_log,
     load_settings,
     resolve_saved_output,
     resolve_saved_source,
@@ -116,6 +117,17 @@ class SettingsTests(unittest.TestCase):
         self.assertIsNone(
             resolve_saved_output(catalog, OutputSettings(key="render:99:Duplicate", name="Duplicate"), {1})
         )
+
+    def test_append_error_log_writes_timestamped_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = Path(tmp) / "nested" / "last_error.log"
+            append_error_log("First error", log_path)
+            append_error_log("Second error", log_path)
+            lines = log_path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertIn("First error", lines[0])
+            self.assertIn("Second error", lines[1])
+            self.assertTrue(lines[0].startswith("[20"))
 
 
 if __name__ == "__main__":

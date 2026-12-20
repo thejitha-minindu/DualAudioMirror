@@ -51,6 +51,14 @@ class MsixTests(unittest.TestCase):
         self.assertEqual(identity.attrib["ProcessorArchitecture"], "x64")
         pub_display = root.find("m:Properties/m:PublisherDisplayName", ns)
         self.assertEqual(pub_display.text, 'Acme & "Co"')
+        cap_ns = {
+            "m": "http://schemas.microsoft.com/appx/manifest/foundation/windows10",
+            "rescap": "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities",
+        }
+        run_full_trust = root.find("m:Capabilities/rescap:Capability[@Name='runFullTrust']", cap_ns)
+        mic_cap = root.find("m:Capabilities/m:DeviceCapability[@Name='microphone']", cap_ns)
+        self.assertIsNotNone(run_full_trust)
+        self.assertIsNotNone(mic_cap)
 
     def test_stage_msix_copies_bundle_and_assets_and_excludes_report(self):
         with tempfile.TemporaryDirectory() as tmp:
