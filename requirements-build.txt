@@ -1,0 +1,3 @@
+# Build-only tools, installed in .venv-build by build_windows.bat.
+pyinstaller==6.22.3
+pefile==2023.2.7

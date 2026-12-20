@@ -1,0 +1,11 @@
+.venv/
+.venv-build/
+build/
+dist/
+__pycache__/
+*.py[cod]
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
