@@ -126,6 +126,7 @@ def main() -> int:
         names = archive.namelist()
     required = {
         "DualAudioMirror/README.md",
+        "DualAudioMirror/CODE_SIGNING_POLICY.md",
         "DualAudioMirror/DualAudioMirror.py",
         "DualAudioMirror/requirements.txt",
         "DualAudioMirror/build_windows.bat",

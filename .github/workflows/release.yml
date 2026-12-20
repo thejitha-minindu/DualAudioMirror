@@ -22,6 +22,29 @@ jobs:
           python-version: "3.12"
           architecture: "x64"
 
+      - name: Check SignPath configuration
+        id: signpath_cfg
+        shell: pwsh
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          SIGNPATH_SIGNING_POLICY_SLUG: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+        run: |
+          $ready = (
+              -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN) -and
+              -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID) -and
+              -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_PROJECT_SLUG) -and
+              -not [string]::IsNullOrWhiteSpace($env:SIGNPATH_SIGNING_POLICY_SLUG)
+          )
+          if ($ready) {
+              Write-Host "SignPath configuration detected; signing is ENABLED."
+              "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+              Write-Host "SignPath secrets/variables not configured; producing unsigned release artifacts."
+              "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
       - name: Build Windows app bundle and run static/probe checks
         shell: cmd
         run: build_windows.bat
@@ -36,6 +59,58 @@ jobs:
         shell: cmd
         run: .venv-build\Scripts\python.exe scripts\make_source_zip.py --output dist\DualAudioMirror-source-install.zip --quickstart
 
+      # Stage 1: Upload and conditionally sign DualAudioMirror.exe before bundling
+      - name: Upload unsigned DualAudioMirror.exe artifact
+        id: upload-unsigned-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-app-exe
+          path: dist/DualAudioMirror/DualAudioMirror.exe
+
+      - name: Sign DualAudioMirror.exe via SignPath
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-app.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: signed-app
+
+      - name: Install and verify signed DualAudioMirror.exe
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $target = "dist\DualAudioMirror\DualAudioMirror.exe"
+          $found = Get-ChildItem -Path "signed-app" -Recurse -Filter "DualAudioMirror.exe" -File | Select-Object -First 1
+          if (-not $found) {
+              $zip = Get-ChildItem -Path "signed-app" -Recurse -Filter "*.zip" -File | Select-Object -First 1
+              if ($zip) {
+                  Expand-Archive -Path $zip.FullName -DestinationPath "signed-app-extracted" -Force
+                  $found = Get-ChildItem -Path "signed-app-extracted" -Recurse -Filter "DualAudioMirror.exe" -File | Select-Object -First 1
+              }
+          }
+          if (-not $found) {
+              Write-Error "Signed DualAudioMirror.exe was not found in signed-app."
+              exit 1
+          }
+          Copy-Item -Path $found.FullName -Destination $target -Force
+          $sig = Get-AuthenticodeSignature -FilePath $target
+          Write-Host "DualAudioMirror.exe signature status: $($sig.Status) | Subject: $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') {
+              Write-Error "Authenticode signature check failed for $target (status: $($sig.Status))."
+              exit 1
+          }
+
+      - name: Rebuild portable ZIP with signed executable
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        shell: cmd
+        run: .venv-build\Scripts\python.exe scripts\make_zip.py --input dist\DualAudioMirror --output dist\DualAudioMirror-win-x64.zip --root-name DualAudioMirror
+
+      # Stage 2: Build and conditionally sign the Inno Setup installer
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
         run: |
@@ -47,6 +122,51 @@ jobs:
       - name: Build Inno Setup installer
         shell: cmd
         run: build_installer.bat --skip-app-build
+
+      - name: Upload unsigned installer artifact
+        id: upload-unsigned-installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-installer-exe
+          path: dist/DualAudioMirror-Setup-win-x64.exe
+
+      - name: Sign installer via SignPath
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: signed-installer
+
+      - name: Install and verify signed installer
+        if: steps.signpath_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $target = "dist\DualAudioMirror-Setup-win-x64.exe"
+          $found = Get-ChildItem -Path "signed-installer" -Recurse -Filter "DualAudioMirror-Setup-win-x64.exe" -File | Select-Object -First 1
+          if (-not $found) {
+              $zip = Get-ChildItem -Path "signed-installer" -Recurse -Filter "*.zip" -File | Select-Object -First 1
+              if ($zip) {
+                  Expand-Archive -Path $zip.FullName -DestinationPath "signed-installer-extracted" -Force
+                  $found = Get-ChildItem -Path "signed-installer-extracted" -Recurse -Filter "DualAudioMirror-Setup-win-x64.exe" -File | Select-Object -First 1
+              }
+          }
+          if (-not $found) {
+              Write-Error "Signed DualAudioMirror-Setup-win-x64.exe was not found in signed-installer."
+              exit 1
+          }
+          Copy-Item -Path $found.FullName -Destination $target -Force
+          $sig = Get-AuthenticodeSignature -FilePath $target
+          Write-Host "Installer signature status: $($sig.Status) | Subject: $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') {
+              Write-Error "Authenticode signature check failed for $target (status: $($sig.Status))."
+              exit 1
+          }
 
       - name: Generate SHA-256 checksums
         shell: pwsh
@@ -63,6 +183,38 @@ jobs:
           }
           $lines | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ascii
 
+      - name: Generate release notes
+        shell: pwsh
+        env:
+          SIGNPATH_ENABLED: ${{ steps.signpath_cfg.outputs.enabled }}
+        run: |
+          if ($env:SIGNPATH_ENABLED -eq 'true') {
+              $sigNote = @'
+          > **Code signing:** First-party binaries (`DualAudioMirror.exe` and `DualAudioMirror-Setup-win-x64.exe`) are signed by **SignPath Foundation** via [SignPath.io](https://signpath.io/). See [`CODE_SIGNING_POLICY.md`](https://github.com/thejitha-minindu/DualAudioMirror/blob/main/CODE_SIGNING_POLICY.md).
+          >
+          > Verify locally in PowerShell:
+          > ```powershell
+          > Get-AuthenticodeSignature .\DualAudioMirror-Setup-win-x64.exe
+          > ```
+          '@
+          } else {
+              $sigNote = @'
+          > **SmartScreen / Smart App Control note:** This release is **unsigned** (awaiting SignPath Foundation approval). Windows SmartScreen may warn, and PCs with **Smart App Control** enabled may block unsigned executables. Do **not** disable Smart App Control—use `DualAudioMirror-source-install.zip` (`setup.bat` + `run.bat`) instead, which works reliably on every Windows 10/11 PC.
+          '@
+          }
+          $notes = @"
+          ## Dual Audio Mirror Release
+
+          ### Downloads
+          - **``DualAudioMirror-Setup-win-x64.exe``** — Windows x64 per-user installer (Start Menu & Desktop shortcuts, clean uninstaller, no Python required).
+          - **``DualAudioMirror-win-x64.zip``** — Portable Windows x64 folder (extract and run ``DualAudioMirror.exe``).
+          - **``DualAudioMirror-source-install.zip``** — Source package with ``setup.bat``, ``run.bat``, and ``HOW_TO_INSTALL.txt``.
+          - **``SHA256SUMS.txt``** — SHA-256 checksums for all release assets.
+
+          $sigNote
+          "@
+          $notes | Set-Content -Path "dist\RELEASE_NOTES.md" -Encoding utf8
+
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -72,23 +224,15 @@ jobs:
             dist/DualAudioMirror-win-x64.zip
             dist/DualAudioMirror-source-install.zip
             dist/SHA256SUMS.txt
+            dist/RELEASE_NOTES.md
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          body_path: dist/RELEASE_NOTES.md
           files: |
             dist/DualAudioMirror-Setup-win-x64.exe
             dist/DualAudioMirror-win-x64.zip
             dist/DualAudioMirror-source-install.zip
             dist/SHA256SUMS.txt
-          body: |
-            ## Dual Audio Mirror Release
-
-            ### Downloads
-            - **`DualAudioMirror-Setup-win-x64.exe`** — Windows x64 per-user installer (Start Menu & Desktop shortcuts, clean uninstaller, no Python required).
-            - **`DualAudioMirror-win-x64.zip`** — Portable Windows x64 folder (extract and run `DualAudioMirror.exe`).
-            - **`DualAudioMirror-source-install.zip`** — Source package with `setup.bat`, `run.bat`, and `HOW_TO_INSTALL.txt`.
-            - **`SHA256SUMS.txt`** — SHA-256 checksums for all release assets.
-
-            > **SmartScreen / Smart App Control note:** Until trusted code signing (Phase 3) is configured, the `.exe` installer and portable `.exe` are **unsigned**. Windows SmartScreen may warn, and PCs with **Smart App Control** enabled may block unsigned executables. Do **not** disable Smart App Control—use `DualAudioMirror-source-install.zip` (`setup.bat` + `run.bat`) instead, which works reliably on every Windows 10/11 PC.

@@ -195,3 +195,26 @@ git push origin v0.1.0
 ## Third-Party Notices
 
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for upstream credits and license details (`PyAudioWPatch`, `PortAudio`, `PyInstaller`, `pefile`, and `VB-CABLE`).
+
+---
+
+## Code Signing (SignPath Foundation)
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) for full details on publisher identity, signed vs. unsigned files, build provenance, and team roles.
+
+### Verifying a Signed Release
+```powershell
+Get-AuthenticodeSignature .\DualAudioMirror-Setup-win-x64.exe
+```
+Signed releases report `Status : Valid` with publisher **SignPath Foundation**.
+
+### Maintainer Setup (Enabling Signing in GitHub Actions)
+`.github/workflows/release.yml` automatically produces unsigned releases **before** SignPath approval (to satisfy SignPath's "already released" eligibility requirement) and switches to **two-stage signing** (`DualAudioMirror.exe` → `DualAudioMirror-Setup-win-x64.exe`) automatically once these GitHub settings are configured—no workflow edits needed:
+
+1. Push your commits and publish an initial release tag (e.g. `git tag v0.1.0 && git push origin v0.1.0`) so the repo has an existing release.
+2. Enable **2FA** on your GitHub account and apply for the free OSS tier at [signpath.org/open-source](https://signpath.org/open-source).
+3. Once approved, create a project + release signing policy in SignPath and link the GitHub Actions connector to `thejitha-minindu/DualAudioMirror`.
+4. In GitHub **Settings → Secrets and variables → Actions**, add:
+   - **Secret:** `SIGNPATH_API_TOKEN`
+   - **Variables:** `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`
+5. Push your next `v*` tag to trigger automated signed builds and release publishing.

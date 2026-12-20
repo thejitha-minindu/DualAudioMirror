@@ -12,6 +12,7 @@ class SourceProjectTests(unittest.TestCase):
         for relative in (
             "build_windows.bat",
             "build_installer.bat",
+            "CODE_SIGNING_POLICY.md",
             "installer/DualAudioMirror.iss",
             ".github/workflows/ci.yml",
             ".github/workflows/release.yml",
@@ -57,6 +58,19 @@ class SourceProjectTests(unittest.TestCase):
         self.assertIn("build_installer.bat --skip-app-build", release)
         self.assertIn("softprops/action-gh-release@v2", release)
         self.assertIn("SHA256SUMS.txt", release)
+        self.assertIn("signpath/github-action-submit-signing-request@v3", release)
+        for token in (
+            "SIGNPATH_API_TOKEN",
+            "SIGNPATH_ORGANIZATION_ID",
+            "SIGNPATH_PROJECT_SLUG",
+            "SIGNPATH_SIGNING_POLICY_SLUG",
+            "Get-AuthenticodeSignature",
+        ):
+            self.assertIn(token, release)
+
+        policy = (ROOT / "CODE_SIGNING_POLICY.md").read_text(encoding="utf-8")
+        self.assertIn("SignPath Foundation", policy)
+        self.assertIn("SignPath.io", policy)
 
     def test_no_sounddevice_backend_or_unsupported_argument(self):
         for path in (ROOT / "dual_audio_mirror").rglob("*.py"):
